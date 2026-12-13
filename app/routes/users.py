@@ -74,6 +74,8 @@ async def create_user(data: UserWithFamilyCreate):
                                 "name": data.user.name,
                                 "cpf": data.user.cpf,
                                 "birth_date": data.user.birth_date.isoformat(),
+                                "phone": data.user.phone,
+                                "email": data.user.email,
                                 "relationship": "admin"
                             }
                         }

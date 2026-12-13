@@ -37,7 +37,7 @@ class LoginRequest(BaseModel):
 class MemberCreate(BaseModel):
     name: str | None = None
     cpf: str | None = None
-    birth_date: date | None
+    birth_date: date | None = None
     relationship: str | None = None
     phone: str | None = None
     email: str | None = None

@@ -103,12 +103,10 @@ async def create_request(
     "/",
     dependencies=[Depends(get_current_admin)]
 )
-async def get_request(
-    status: Literal["pending", "approved", "rejected", "borrowed", "completed"] = "pending"
-):
+async def get_request():
     try:
         #Busca requisições no inventário
-        result = await inventory_request_collection.find({"status": status}).to_list(length=None)
+        result = await inventory_request_collection.find().to_list(length=None)
 
         if not result:
             raise HTTPException(
@@ -118,6 +116,7 @@ async def get_request(
 
         response = []
 
+
         for request in result:    
             
             family_admin = await users_collection.find_one({"_id": request["requested_by"]})
@@ -126,7 +125,8 @@ async def get_request(
                 "id": str(request["_id"]),
                 "item_id": str(request["item_id"]), 
                 "item_name": request["name"],
-                "quantidade": request["quantity"],
+                "quantity": request["quantity"],
+                "category": request["category"],
                 "status": request["status"],
                 "created_at": request["created_at"].strftime("%d/%m/%Y"),
                 "expected_return_date": (
@@ -161,7 +161,6 @@ async def get_request(
 )
 async def get_request_user(
     user: dict = Depends(get_current_user),
-    status: Literal["pending", "approved", "rejected", "borrowed", "completed"] = "pending"
     ):
 
         if user["role"] == "admin": 
@@ -175,24 +174,45 @@ async def get_request_user(
         try:
 
             result = await inventory_request_collection.find({
-                "status": status,
                 "requested_by": ObjectId(user_id)
                 }).to_list(length=None)
 
-            for request in result:
-                request["_id"] = str(request["_id"])
-                request["item_id"] = str(request["item_id"])
-                request["family_id"] = str(request["family_id"])
-                request["requested_by"] = str(request["requested_by"])
-            
             if not result:
                 raise HTTPException(
                     status_code=404,
                     detail="Não existe nenhuma solicitação"
-                )
+                    )
 
-            return result
-        
+            response = []
+
+
+            for request in result:    
+            
+                family_admin = await users_collection.find_one({"_id": request["requested_by"]})
+
+                response.append({
+                    "id": str(request["_id"]),
+                    "item_id": str(request["item_id"]), 
+                    "item_name": request["name"],
+                    "quantity": request["quantity"],
+                    "category": request["category"],
+                    "status": request["status"],
+                    "created_at": request["created_at"].strftime("%d/%m/%Y"),
+                    "expected_return_date": (
+                        datetime.fromisoformat(request["expected_return_date"]).strftime("%d/%m/%Y")
+                        if request["expected_return_date"]
+                        else None
+                    ),
+                    "updated_at": request["updated_at"].strftime("%d/%m/%Y"),
+                    "requested_by": str(request["requested_by"]),
+                    "family_id": str(request["family_id"]),
+                    "family_admin": {
+                        "name": family_admin["name"],
+                        "cpf": family_admin["cpf"]
+                    }
+                })
+
+            return response
         
         except Exception:
             raise
@@ -309,7 +329,7 @@ async def reject_request(request_id: str):
         }
         
     except Exception:
-        raise HTTPException(
+        raise HTTPException(    
             status_code=500,
             detail="Erro ao rejeitar solicitação"
         )
@@ -398,30 +418,49 @@ async def return_item(request_id: str):
             detail="Erro essa solicitação não está com status de aprovada"
         )
 
-    try:
-
-        result = await inventory_request_collection.update_one(
-                {"_id": ObjectId(request_id)},
-                {
-                    "$set": {
-                        "status": "completed",
-                        "returned_at": data_now,
-                        "updated_at": data_now
-                    }
-                }
-            )
-
-        if result.matched_count == 0:
-            raise HTTPException(
-                status_code=404,
-                detail="Erro essa solicitação não existe"
+    item = await inventory_collection.find_one({"_id": request["item_id"]})
+    
+    if not item:
+        raise HTTPException(
+            status_code=404,
+            detail="Erro item não encontrado no inventário"
         )
 
-        return {
-            "message": "Solicitação enviada com sucesso"
-        }
+    try:
+        async with client.start_session() as session:
+            async with await session.start_transaction():
+                result = await inventory_request_collection.update_one(
+                        {"_id": ObjectId(request_id)},
+                        {
+                            "$set": {
+                                "status": "completed",
+                                "returned_at": data_now,
+                                "updated_at": data_now
+                            }
+                        },
+                        session=session
+                    )
 
-    except Exception:
+                await inventory_collection.update_one(
+                    {"_id": item["_id"]},
+                    {
+                        "$inc": {"quantity": +request["quantity"]}
+                    },
+                    session=session
+                )
+
+                if result.matched_count == 0:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Erro essa solicitação não existe"
+                )
+
+                return {
+                    "message": "Solicitação enviada com sucesso"
+                }
+
+    except Exception as e:
+        print(e)
         raise HTTPException(
             status_code=500,
             detail="Erro ao enviar requisição"

@@ -117,6 +117,7 @@ async def get_family(family_id: str):
                 detail="Família não encontrada"
             )
 
+        print(family)
         return family
 
     except Exception:
@@ -160,7 +161,7 @@ async def update_member(family_id: str, member_id: str, data: Member):
                     "$set": {
                         "members.$.name": data.name,
                         "members.$.cpf": data.cpf,
-                        "members.$.birth_date": data.birth_date.isoformat(),
+                        "members.$.birth_date": data.birth_date.isoformat() if data.birth_date else None,
                         "members.$.relationship": data.relationship,
                     }
                 }    
@@ -197,7 +198,7 @@ async def update_member(family_id: str, member_id: str, data: Member):
                             "$set": {
                                 "name": data.name,
                                 "cpf": data.cpf,
-                                "birth_date": data.birth_date.isoformat(),
+                                "birth_date": data.birth_date.isoformat() ,
                                 "phone": data.phone,
                                 "email": data.email
                             }
@@ -210,7 +211,8 @@ async def update_member(family_id: str, member_id: str, data: Member):
                 }
 
 
-    except Exception:
+    except Exception as e :
+        print(e)
         raise HTTPException(
             status_code=500,
             detail="Erro ao editar membro"

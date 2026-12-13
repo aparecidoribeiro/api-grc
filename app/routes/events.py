@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from app.dependencies import get_current_admin
+from app.dependencies import get_current_admin, get_current_user
 from app.schemas.events import EventCreate, EventUpdate
 from app.database.conection import events_collection
 from datetime import datetime, timezone
@@ -45,8 +45,8 @@ async def create_event(data: EventCreate):
 
 @router.get(
     "/",
-    dependencies=[Depends(get_current_admin)]
-)
+    dependencies=[Depends(get_current_user)]
+) 
 async def get_events():
     try:
 
